@@ -1,0 +1,28 @@
+# Lancement : docker compose -f infra/docker-compose.yml --env-file .env up -d
+# Les autres services (model_api, serveurs MCP, agent, ui) seront ajoutés au fil du projet.
+name: maintenance-copilot
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PLANT_READER_PASSWORD: ${PLANT_READER_PASSWORD}
+      GMAO_WRITER_PASSWORD: ${GMAO_WRITER_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Exécutés une seule fois, à la création du volume, par ordre alphabétique
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
