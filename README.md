@@ -5,12 +5,12 @@ capteurs, un modèle de maintenance prédictive et la documentation technique, p
 un ordre de travail **qu'un humain valide avant tout enregistrement**.
 
 > **Données** : télémétrie et historique issus du jeu public *Microsoft Azure Predictive
-> Maintenance* (Kaggle), avec des dates décalées. La documentation technique est **fictive**,
-> générée par un LLM puis relue. Aucune connexion à de vrais automates ni à une vraie GMAO.
+> Maintenance* (Kaggle), avec des dates décalées. La documentation technique est **fictive**.
+
 
 ## Stack
 
-LangGraph · MCP (FastMCP) · Gemini / Vertex AI · PostgreSQL + pgvector · XGBoost + MLflow ·
+LangGraph · MCP (SDK Python v2, MCPServer) · Gemini / Vertex AI · PostgreSQL + pgvector · XGBoost + MLflow ·
 FastAPI · Gradio · Docker · GCP Cloud Run · GitHub Actions · Langfuse
 
 ## Démarrage local
@@ -62,10 +62,43 @@ L'API ne sert que la version portant l'alias `champion` dans le registre MLflow 
 nouvel entraînement ne devient champion que s'il améliore la PR-AUC. Chaque réponse
 indique la version du modèle qui l'a produite.
 
+## Serveur MCP `plant-data`
+
+```bash
+python -m mcp_servers.plant_data.server --transport http   # http://localhost:8101/mcp
+npx @modelcontextprotocol/inspector                        # tester les outils à la main
+```
+
+Cinq outils, tous en lecture seule (rôle PostgreSQL `plant_reader`, transactions
+read-only, délai maximal de 5 s par requête) :
+
+| Outil | Rôle |
+|---|---|
+| `get_machine_info` | Modèle, âge, période de données, derniers remplacements, dernière panne |
+| `query_telemetry` | Statistiques et tendance des capteurs, série par heure (≤ 72 h) ou par jour (≤ 90 j) |
+| `detect_anomalies` | Épisodes où la moyenne 24 h d'un capteur s'écarte de sa normale sur 30 jours |
+| `get_maintenance_history` | Erreurs, remplacements et pannes, du plus récent au plus ancien |
+| `predict_failure_risk` | Risque de panne par composant, via l'API du modèle |
+
+Pas de SQL libre, des sorties résumées, des entrées validées par Pydantic : une machine
+inconnue ou une période incohérente renvoie un message clair que l'agent peut corriger.
+
+Le seuil de `detect_anomalies` a été choisi en mesurant, sur les 761 pannes du jeu,
+la part précédée d'une alerte sur le capteur caractéristique du composant :
+
+| Seuil | Pannes signalées dans les 24 h | Jours normaux avec alerte |
+|---|---|---|
+| 3,0 σ | 89 % | 20 % |
+| **3,5 σ (défaut)** | **83 %** | **14 %** |
+| 4,0 σ | 73 % | 11 % |
+
+Une anomalie est un indice, pas un diagnostic : l'agent la croise avec l'historique et le
+modèle prédictif.
+
 ## Avancement
 
 - [x] Squelette du dépôt, schéma PostgreSQL, rôles à droits minimaux
 - [x] Chargement du jeu de données (dates décalées)
 - [x] Modèle XGBoost dans MLflow, servi par FastAPI
-- [ ] Serveur MCP `plant-data` (5 outils) + tests
+- [x] Serveur MCP `plant-data` (5 outils) + tests
 - [ ] Graphe LangGraph minimal + interface Gradio
