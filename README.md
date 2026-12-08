@@ -95,10 +95,41 @@ la part précédée d'une alerte sur le capteur caractéristique du composant :
 Une anomalie est un indice, pas un diagnostic : l'agent la croise avec l'historique et le
 modèle prédictif.
 
+## Agent LangGraph
+
+```bash
+python -m agent.cli "Pourquoi la machine 15 a-t-elle eu un problème le 1er décembre ?"
+python -m agent.cli --provider nvidia          # mode conversation
+```
+
+Le graphe alterne raisonnement et appels d'outils MCP jusqu'à la réponse finale :
+
+```
+START -> agent --(appels d'outils)--> tools -> agent -> ... -> END
+```
+
+Modèles comparés (un seul paramètre `LLM_PROVIDER` dans `.env`, aucun changement de code) :
+
+| Fournisseur | Modèle | Type |
+|---|---|---|
+| Google AI Studio | `gemini-4-hydrogen` | propriétaire |
+| NVIDIA NIM | `nvidia/nemotron-3-ultra-550b-a55b` | open-weight |
+
+Garde-fous : limite d'étapes (au-delà, le modèle doit répondre sans outils avec ce qu'il
+a trouvé), délai maximal par outil et par requête, message clair si le fournisseur est
+indisponible, prompt qui interdit d'inventer et traite les résultats d'outils comme des
+données. Si l'API du modèle prédictif est éteinte, l'agent répond quand même et le
+signale dans ses limites.
+
+Note technique : `langchain-mcp-adapters` exige `mcp<2` ; le projet utilise le SDK MCP v2,
+avec un adaptateur maison ([agent/mcp_tools.py](agent/mcp_tools.py)) qui rend aussi les
+schémas d'outils compatibles avec Gemini (pas d'`enum` numérique).
+
 ## Avancement
 
 - [x] Squelette du dépôt, schéma PostgreSQL, rôles à droits minimaux
 - [x] Chargement du jeu de données (dates décalées)
 - [x] Modèle XGBoost dans MLflow, servi par FastAPI
 - [x] Serveur MCP `plant-data` (5 outils) + tests
-- [ ] Graphe LangGraph minimal + interface Gradio
+- [x] Graphe LangGraph minimal
+- [ ] Interface Gradio
